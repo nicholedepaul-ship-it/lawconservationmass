@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Lab: Law of Conservation of Mass</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .lab-bench {
+            background-color: #e2e8f0;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+        .scale-display {
+            font-family: 'Courier New', Courier, monospace;
+            text-shadow: 0 0 5px rgba(0, 255, 0, 0.5);
+        }
+        /* Animations */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+            100% { transform: translateY(0px); }
+        }
+        @keyframes inflate {
+            0% { transform: scale(1); }
+            100% { transform: scale(2.5) translateY(-25px); }
+        }
+        @keyframes bubble {
+            0% { opacity: 0; transform: translateY(10px); }
+            50% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(-20px); }
+        }
+        .inflated {
+            animation: inflate 2s forwards;
+            color: #ef4444; /* Red balloon */
+        }
+        .bubbling i {
+            animation: bubble 1s infinite;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        .rust-anim {
+            transition: color 2s, transform 2s;
+            color: #92400e; /* Rust color */
+            transform: scale(1.05); /* Slight swelling from oxidation */
+        }
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Balloon Specifics */
+        .balloon-pivot {
+            transform-origin: 50% 100%; /* Pivot at the bottom (neck) */
+            transition: transform 1.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Bouncy effect */
+        }
+        .balloon-flopped {
+            transform: rotate(120deg); /* Hanging to the right */
+        }
+        .balloon-upright {
+            transform: rotate(0deg); /* Upright */
+        }
+        
+        /* Highlight change */
+        .highlight-change {
+            animation: flashGreen 1s;
+        }
+        @keyframes flashGreen {
+            0% { color: #4ade80; text-shadow: 0 0 10px #4ade80; }
+            50% { color: #ffffff; text-shadow: 0 0 20px #ffffff; }
+            100% { color: #4ade80; text-shadow: 0 0 5px #4ade80; }
+        }
+
+        /* PRINT STYLES */
+        @media print {
+            body { height: auto; overflow: visible; background: white; }
+            /* Hide UI Elements */
+            header, #lab-area, button, #notebook-toolbar { display: none !important; } 
+            
+            /* Maximize Notebook */
+            .w-1\/3 { 
+                width: 100% !important; 
+                border: none !important; 
+                box-shadow: none !important; 
+                height: auto !important; 
+                flex: none !important; 
+            }
+            
+            #notebook-content { 
+                overflow: visible !important; 
+                height: auto !important; 
+                padding: 0 !important;
+            }
+            
+            /* Clean up form elements for print */
+            input, textarea { 
+                border: 1px solid #ccc !important; 
+                box-shadow: none !important; 
+                background: white !important;
+                resize: none;
+            }
+            .bg-blue-50, .bg-orange-50 {
+                background-color: white !important;
+                border: 1px solid #eee !important;
+            }
+
+            /* Report Header */
+            #print-header { 
+                display: block !important; 
+                margin-bottom: 20px; 
+                border-bottom: 2px solid #333; 
+                padding-bottom: 10px; 
+            }
+        }
+        #print-header { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-blue-800 text-white p-4 shadow-md flex justify-between items-center z-10">
+        <div>
+            <h1 class="text-xl font-bold"><i class="fas fa-flask mr-2"></i>Virtual Lab: Law of Conservation of Mass</h1>
+            <p class="text-sm text-blue-200">Interactive Simulation</p>
+        </div>
+        <div class="flex space-x-4">
+            <button onclick="switchPart(1)" id="btn-part1" class="px-4 py-2 bg-blue-600 rounded hover:bg-blue-500 font-semibold border-b-4 border-blue-900 active:border-0 active:mt-1">Part I: Closed System</button>
+            <button onclick="switchPart(2)" id="btn-part2" class="px-4 py-2 bg-blue-700 rounded hover:bg-blue-600 font-semibold opacity-70">Part II: Open System</button>
+            <button onclick="resetLab()" class="px-3 py-2 bg-gray-600 rounded hover:bg-gray-500 text-sm"><i class="fas fa-redo mr-1"></i> Reset</button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 flex overflow-hidden">
+        
+        <!-- Left: Lab Bench Simulation -->
+        <div class="w-2/3 flex flex-col relative lab-bench p-8 items-center justify-center select-none" id="lab-area">
+            
+            <!-- Instructions Overlay -->
+            <div id="instruction-box" class="absolute top-4 left-4 right-4 bg-white/90 p-4 rounded-lg shadow border border-blue-200 fade-in z-10">
+                <h3 class="font-bold text-blue-800" id="step-title">Welcome to the Lab</h3>
+                <p id="step-desc">Select an experiment part above to begin.</p>
+            </div>
+
+            <!-- PART 1: ALKA-SELTZER SETUP -->
+            <div id="part1-setup" class="hidden flex flex-col items-center w-full h-full justify-center relative">
+                
+                <!-- The Scale -->
+                <div class="absolute bottom-10 bg-gray-800 rounded-lg p-4 shadow-xl w-64 text-center border-b-8 border-gray-900 z-0">
+                    <div class="bg-green-900 p-2 rounded mb-2 border-2 border-gray-600">
+                        <div id="scale-readout-1" class="scale-display text-green-400 text-3xl font-bold">0.00 g</div>
+                    </div>
+                    <button onclick="tareScale(1)" class="text-xs text-gray-400 hover:text-white uppercase tracking-wider">Tare / Zero</button>
+                </div>
+
+                <!-- Flask Assembly -->
+                <div id="flask-assembly" class="relative mb-32 transition-all duration-500 cursor-pointer group" onclick="handleFlaskClick()">
+                    
+                    <!-- Balloon Wrapper -->
+                    <div id="balloon-wrapper" class="absolute -top-12 left-1/2 -ml-[24px] w-[48px] h-[60px] z-10 balloon-pivot balloon-flopped opacity-0 transition-opacity duration-500">
+                        <!-- Balloon Icon -->
+                        <div id="balloon-icon" class="text-red-500 text-6xl origin-bottom">
+                            <i class="fas fa-lightbulb"></i>
+                        </div>
+                        <!-- Tablet Inside Balloon -->
+                        <div id="tablet-inside" class="absolute top-4 left-1/2 transform -translate-x-1/2 text-white text-xs font-bold hidden bg-white/50 rounded-full px-1 shadow-sm">
+                            •
+                        </div>
+                    </div>
+
+                    <!-- Flask Body -->
+                    <div class="text-blue-200 text-9xl relative drop-shadow-xl mt-2">
+                        <i class="fas fa-flask"></i>
+                        <!-- Water Liquid -->
+                        <div class="absolute bottom-2 left-1/2 transform -translate-x-1/2 w-16 h-12 bg-blue-400/50 rounded-b-3xl overflow-hidden flex justify-center items-end" id="liquid">
+                            <div class="w-full h-full flex justify-center items-end space-x-1 pb-1 hidden" id="bubbles">
+                                <i class="fas fa-circle text-[4px]"></i>
+                                <i class="fas fa-circle text-[6px]"></i>
+                                <i class="fas fa-circle text-[3px]"></i>
+                            </div>
+                        </div>
+                        <!-- Tablet (Before loaded) -->
+                        <div id="tablet-loose" class="absolute bottom-0 -right-24 text-white drop-shadow-md text-4xl animate-pulse cursor-pointer hover:scale-110 transition-transform" onclick="loadTablet(event)">
+                            <i class="fas fa-cookie"></i>
+                            <div class="text-xs text-gray-600 text-center font-bold font-sans mt-1 bg-white/90 rounded px-1 shadow-sm">Tablet</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Button Part 1 -->
+                <button id="p1-action-btn" class="absolute bottom-4 right-4 bg-green-600 text-white px-6 py-3 rounded-full shadow-lg font-bold hover:bg-green-500 transition-all hidden animate-bounce">
+                    Next Step
+                </button>
+            </div>
+
+            <!-- PART 2: STEEL WOOL SETUP -->
+            <div id="part2-setup" class="hidden flex flex-col items-center w-full h-full justify-center relative">
+                
+                <!-- The Scale -->
+                <div class="absolute bottom-10 bg-gray-800 rounded-lg p-4 shadow-xl w-64 text-center border-b-8 border-gray-900 z-0">
+                    <div class="bg-green-900 p-2 rounded mb-2 border-2 border-gray-600">
+                        <div id="scale-readout-2" class="scale-display text-green-400 text-3xl font-bold">0.00 g</div>
+                    </div>
+                    <button onclick="tareScale(2)" class="text-xs text-gray-400 hover:text-white uppercase tracking-wider">Tare / Zero</button>
+                </div>
+
+                <!-- Watch Glass & Steel Wool -->
+                <div id="steel-assembly" class="relative mb-32 transition-all duration-500 cursor-pointer" onclick="handleWoolClick()">
+                    <!-- Steel Wool -->
+                    <div id="steel-wool" class="text-gray-500 text-6xl relative z-10 drop-shadow-md transition-colors duration-2000">
+                        <i class="fas fa-cloud"></i>
+                    </div>
+                    <!-- Watch Glass -->
+                    <div class="w-32 h-4 bg-blue-100/50 border-b-4 border-blue-200 rounded-b-full absolute -bottom-2 left-1/2 transform -translate-x-1/2 shadow-lg"></div>
+
+                    <!-- Beaker for soaking (Initially Hidden) -->
+                    <div id="soak-beaker" class="absolute -right-40 bottom-0 text-8xl text-blue-200 hidden">
+                        <i class="fas fa-glass-whiskey"></i>
+                        <div class="absolute bottom-2 left-2 w-full text-center text-xs text-blue-800 font-sans font-bold">Vinegar/Salt</div>
+                    </div>
+                </div>
+
+                 <!-- Time Lapse Overlay -->
+                 <div id="time-lapse" class="absolute inset-0 bg-black z-50 flex flex-col items-center justify-center text-white hidden">
+                    <i class="fas fa-moon text-6xl text-yellow-200 mb-4 animate-pulse"></i>
+                    <h2 class="text-3xl font-bold">24 Hours Later...</h2>
+                    <p class="mt-2">The steel wool reacts with oxygen in the air.</p>
+                </div>
+
+                <!-- Action Button Part 2 -->
+                <button id="p2-action-btn" class="absolute bottom-4 right-4 bg-green-600 text-white px-6 py-3 rounded-full shadow-lg font-bold hover:bg-green-500 transition-all hidden">
+                    Next Step
+                </button>
+            </div>
+
+        </div>
+
+        <!-- Right: Digital Notebook -->
+        <div class="w-1/3 bg-white border-l border-gray-300 flex flex-col shadow-xl z-20">
+            <div id="notebook-toolbar" class="bg-gray-100 p-4 border-b border-gray-300 font-bold text-gray-700 flex justify-between items-center">
+                <span><i class="fas fa-book-open mr-2"></i>Lab Notebook</span>
+                <button onclick="printNotebook()" class="text-xs bg-gray-200 hover:bg-gray-300 px-2 py-1 rounded text-gray-600"><i class="fas fa-print mr-1"></i>Print</button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-6 space-y-6" id="notebook-content">
+                
+                <!-- Print Header (Hidden normally) -->
+                <div id="print-header">
+                    <h1 class="text-2xl font-bold text-blue-800">Lab Report: Conservation of Mass</h1>
+                    <p class="text-gray-600 mb-4">Virtual Lab Simulation Results</p>
+                </div>
+
+                <!-- Student Info -->
+                <div class="space-y-2">
+                    <label class="block text-xs font-bold uppercase text-gray-500">Student Name</label>
+                    <input type="text" class="w-full border-b-2 border-gray-200 focus:border-blue-500 outline-none py-1 transition-colors font-semibold" placeholder="Enter your name...">
+                </div>
+
+                <!-- Part I Data -->
+                <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                    <h4 class="font-bold text-blue-800 mb-3 border-b border-blue-200 pb-1">Part I: Closed System Data</h4>
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-xs text-gray-500">Initial Mass (g)</label>
+                            <input type="number" id="p1-mass-initial" class="w-full bg-white border border-gray-300 rounded px-2 py-1" placeholder="0.00" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500">Final Mass (g)</label>
+                            <input type="number" id="p1-mass-final" class="w-full bg-white border border-gray-300 rounded px-2 py-1" placeholder="0.00" readonly>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">1. Describe evidence of a chemical reaction.</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-16 resize-none focus:ring-2 focus:ring-blue-200 outline-none"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">2. Explain why mass stays the same even though volume changed.</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-16 resize-none focus:ring-2 focus:ring-blue-200 outline-none"></textarea>
+                        </div>
+                         <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">3. What would happen if the cap was off?</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-16 resize-none focus:ring-2 focus:ring-blue-200 outline-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Part II Data -->
+                <div class="bg-orange-50 p-4 rounded-lg border border-orange-100 opacity-50 pointer-events-none transition-opacity" id="part2-notebook">
+                    <h4 class="font-bold text-orange-800 mb-3 border-b border-orange-200 pb-1">Part II: Open System Data</h4>
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="block text-xs text-gray-500">Initial Mass (g)</label>
+                            <input type="number" id="p2-mass-initial" class="w-full bg-white border border-gray-300 rounded px-2 py-1" placeholder="0.00" readonly>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500">Day 2 Mass (g)</label>
+                            <input type="number" id="p2-mass-final" class="w-full bg-white border border-gray-300 rounded px-2 py-1" placeholder="0.00" readonly>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">1. Is rusting a physical or chemical change? Evidence?</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-16 resize-none focus:ring-2 focus:ring-orange-200 outline-none"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">2. What changes do you observe besides mass?</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-16 resize-none focus:ring-2 focus:ring-orange-200 outline-none"></textarea>
+                        </div>
+                         <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">3. If mass changed, is the Law of Conservation broken? Explain.</label>
+                            <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-24 resize-none focus:ring-2 focus:ring-orange-200 outline-none"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Conclusion -->
+                <div class="space-y-2 pt-4 border-t border-gray-200">
+                    <label class="block text-sm font-bold text-gray-800">Final Conclusion</label>
+                    <p class="text-xs text-gray-500 italic">Does the Alka-Seltzer reaction support the Law of Conservation of Mass? Use data to justify.</p>
+                    <textarea class="w-full border border-gray-300 rounded p-2 text-sm h-32 resize-none focus:ring-2 focus:ring-blue-200 outline-none"></textarea>
+                </div>
+
+                <!-- Final Print Button -->
+                <div class="pt-6 pb-2 text-center">
+                    <button onclick="printNotebook()" class="bg-blue-800 text-white px-6 py-3 rounded-full shadow-lg font-bold hover:bg-blue-700 transition-all w-full flex justify-center items-center">
+                        <i class="fas fa-file-pdf mr-2"></i> Save Report as PDF
+                    </button>
+                    <p class="text-xs text-gray-400 mt-2">Click to save as a PDF to email to your teacher.</p>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // State Management
+        let currentPart = 1;
+        let p1Step = 0; // 0: Start, 1: Loaded, 2: Reaction, 3: Done
+        let p2Step = 0; // 0: Start, 1: Soaked, 2: Waiting, 3: Done
+
+        // Simulation Constants (Randomized on load for variety)
+        // Helper function for random range
+        const randomRange = (min, max) => Math.random() * (max - min) + min;
+
+        // Part 1: Closed System - Randomized Components
+        const flaskMass = randomRange(115, 125);     // 115g - 125g
+        const waterMass = randomRange(95, 105);      // 95g - 105g
+        const tabletMass = randomRange(3.0, 4.0);    // 3g - 4g
+        const balloonMass = randomRange(1.8, 2.4);   // 1.8g - 2.4g
+        
+        // Total starts as sum of parts
+        const p1TotalMass = flaskMass + waterMass + tabletMass + balloonMass; 
+        
+        // Part 2: Open System - Randomized Components
+        const woolMass = randomRange(12, 18);        // 12g - 18g
+        // Rust adds mass (Oxygen binding to Iron). 
+        // Let's say it gains between 12-18% of its original mass
+        const oxygenAdded = woolMass * randomRange(0.12, 0.18); 
+        const p2FinalMass = woolMass + oxygenAdded;
+
+        // --- Core Functions ---
+
+        function switchPart(part) {
+            currentPart = part;
+            
+            // Update UI Tabs
+            document.getElementById('btn-part1').className = part === 1 ? 
+                "px-4 py-2 bg-blue-600 rounded hover:bg-blue-500 font-semibold border-b-4 border-blue-900 active:border-0 active:mt-1" : 
+                "px-4 py-2 bg-blue-700 rounded hover:bg-blue-600 font-semibold opacity-70";
+            document.getElementById('btn-part2').className = part === 2 ? 
+                "px-4 py-2 bg-blue-600 rounded hover:bg-blue-500 font-semibold border-b-4 border-blue-900 active:border-0 active:mt-1" : 
+                "px-4 py-2 bg-blue-700 rounded hover:bg-blue-600 font-semibold opacity-70";
+
+            // Show/Hide Lab Areas
+            document.getElementById('part1-setup').classList.toggle('hidden', part !== 1);
+            document.getElementById('part2-setup').classList.toggle('hidden', part !== 2);
+
+            // Enable/Disable Notebook Sections
+            const p2Notebook = document.getElementById('part2-notebook');
+            if(part === 2) {
+                p2Notebook.classList.remove('opacity-50', 'pointer-events-none');
+            }
+
+            // Reset Descriptions if starting fresh
+            updateInstructions();
+        }
+
+        function updateInstructions() {
+            const title = document.getElementById('step-title');
+            const desc = document.getElementById('step-desc');
+
+            if(currentPart === 1) {
+                if(p1Step === 0) {
+                    title.innerText = "Step 1: Prepare System";
+                    desc.innerText = "The flask has water. Click the Alka-Seltzer tablet to load it into the balloon.";
+                } else if (p1Step === 1) {
+                    title.innerText = "Step 2: Initial Measurement";
+                    desc.innerText = "The tablet is loaded in the balloon. Click 'Weigh' to record the initial mass of the closed system.";
+                } else if (p1Step === 2) {
+                    title.innerText = "Step 3: The Reaction";
+                    desc.innerText = "Click the Hanging Balloon to flip it up and drop the tablet into the water!";
+                } else if (p1Step === 3) {
+                    title.innerText = "Step 4: Final Measurement";
+                    desc.innerText = "The reaction is complete. Note the gas is trapped. Click 'Weigh' to record the final mass.";
+                } else if (p1Step === 4) {
+                    title.innerText = "Part I Complete";
+                    desc.innerText = "Compare your data in the notebook. Notice how the mass didn't change?";
+                }
+            } else {
+                if(p2Step === 0) {
+                    title.innerText = "Part II: Open System";
+                    desc.innerText = "Click 'Weigh' to get the starting mass of the dry steel wool.";
+                } else if (p2Step === 1) {
+                    title.innerText = "Step 2: Chemical Soak";
+                    desc.innerText = "Click the steel wool to soak it in vinegar and salt to speed up oxidation.";
+                } else if (p2Step === 2) {
+                    title.innerText = "Step 3: The Waiting Game";
+                    desc.innerText = "We need to let this sit overnight. Click the 'Wait 24 Hours' button.";
+                } else if (p2Step === 3) {
+                    title.innerText = "Step 4: Analyze Results";
+                    desc.innerText = "The steel has rusted (mass from air added). Click 'Weigh' to see the result.";
+                }
+            }
+        }
+
+        // --- Part I Logic ---
+
+        function loadTablet(e) {
+            e.stopPropagation(); // Prevent flask click
+            if(p1Step !== 0) return;
+
+            // Animate tablet moving to balloon
+            const tablet = document.getElementById('tablet-loose');
+            const balloonWrapper = document.getElementById('balloon-wrapper');
+            const tabletInside = document.getElementById('tablet-inside');
+
+            tablet.classList.add('hidden');
+            
+            // Show balloon in "flopped" state
+            balloonWrapper.classList.remove('opacity-0'); 
+            // It already has 'balloon-flopped' class from HTML defaults
+            
+            tabletInside.classList.remove('hidden');
+            
+            p1Step = 1;
+            
+            // Show action button for weighing
+            const btn = document.getElementById('p1-action-btn');
+            btn.innerText = "Weigh System";
+            btn.onclick = weighPart1;
+            btn.classList.remove('hidden');
+            
+            updateInstructions();
+        }
+
+        function weighPart1() {
+            const readout = document.getElementById('scale-readout-1');
+            const notebookInput = document.getElementById('p1-mass-initial');
+            const notebookInputFinal = document.getElementById('p1-mass-final');
+            
+            if(p1Step === 1) {
+                // Initial Weigh
+                readout.innerText = p1TotalMass.toFixed(2) + " g";
+                notebookInput.value = p1TotalMass.toFixed(2);
+                
+                // Prepare for next step
+                setTimeout(() => {
+                    p1Step = 2;
+                    updateInstructions();
+                    document.getElementById('p1-action-btn').classList.add('hidden');
+                }, 1500);
+            } else if (p1Step === 3) {
+                // Final Weigh
+                // Mass stays exactly the same in a perfect closed system
+                const final = p1TotalMass;
+                
+                readout.innerText = final.toFixed(2) + " g";
+                notebookInputFinal.value = final.toFixed(2);
+                
+                p1Step = 4;
+                updateInstructions();
+                document.getElementById('p1-action-btn').classList.add('hidden');
+            }
+        }
+
+        function handleFlaskClick() {
+            if(p1Step !== 2) return;
+
+            const balloonWrapper = document.getElementById('balloon-wrapper');
+            const balloonIcon = document.getElementById('balloon-icon');
+            const bubbles = document.getElementById('bubbles');
+            
+            // 1. Flip Up Animation
+            balloonWrapper.classList.remove('balloon-flopped');
+            balloonWrapper.classList.add('balloon-upright');
+
+            // 2. Drop Tablet (Wait for flip)
+            setTimeout(() => {
+                document.getElementById('tablet-inside').classList.add('hidden');
+                
+                // 3. Start Reaction
+                bubbles.classList.remove('hidden');
+                bubbles.classList.add('bubbling');
+                
+                // 4. Inflate Balloon Icon
+                balloonIcon.classList.add('inflated');
+
+                p1Step = 3;
+                updateInstructions();
+
+                // Bring back weigh button
+                setTimeout(() => {
+                    const btn = document.getElementById('p1-action-btn');
+                    btn.innerText = "Weigh After Reaction";
+                    btn.onclick = weighPart1;
+                    btn.classList.remove('hidden');
+                }, 3000); // Wait for inflation
+
+            }, 800); // 800ms aligns with CSS transition for flip
+        }
+
+        // --- Part II Logic ---
+
+        function handleWoolClick() {
+            if(p2Step === 1) {
+                // Soaking Logic
+                const wool = document.getElementById('steel-wool');
+                const beaker = document.getElementById('soak-beaker');
+                
+                // Show beaker
+                beaker.classList.remove('hidden');
+                
+                // Animate wool dipping (simple translate)
+                wool.style.transform = "translateX(160px) translateY(80px) scale(0.5)";
+                
+                setTimeout(() => {
+                    // Return wool
+                    wool.style.transform = "translateX(0) translateY(0) scale(1)";
+                    wool.classList.add('text-gray-600'); // Wet look
+                    beaker.classList.add('hidden');
+                    
+                    p2Step = 2;
+                    updateInstructions();
+                    
+                    const btn = document.getElementById('p2-action-btn');
+                    btn.innerText = "Wait 24 Hours";
+                    btn.onclick = triggerTimeLapse;
+                    btn.classList.remove('hidden');
+                }, 2000);
+            }
+        }
+
+        function triggerTimeLapse() {
+            const overlay = document.getElementById('time-lapse');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('fade-in');
+
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                
+                // Rust the wool
+                const wool = document.getElementById('steel-wool');
+                wool.classList.remove('text-gray-500', 'text-gray-600');
+                wool.classList.add('rust-anim');
+                
+                p2Step = 3;
+                updateInstructions();
+                
+                const btn = document.getElementById('p2-action-btn');
+                btn.innerText = "Weigh Rusted Wool";
+                btn.onclick = weighPart2;
+                btn.classList.remove('hidden');
+
+            }, 3000);
+        }
+
+        function weighPart2() {
+            const readout = document.getElementById('scale-readout-2');
+            const notebookInput = document.getElementById('p2-mass-initial');
+            const notebookInputFinal = document.getElementById('p2-mass-final');
+            const btn = document.getElementById('p2-action-btn');
+
+            if(p2Step === 0) {
+                // Initial Weigh
+                readout.innerText = woolMass.toFixed(2) + " g";
+                notebookInput.value = woolMass.toFixed(2);
+                
+                p2Step = 1;
+                updateInstructions();
+                btn.classList.add('hidden');
+            } else if (p2Step === 3) {
+                // Final Weigh (Heavier)
+                readout.innerText = p2FinalMass.toFixed(2) + " g";
+                readout.classList.remove('text-green-400');
+                readout.classList.add('highlight-change', 'text-green-300'); // Visual flare
+                
+                notebookInputFinal.value = p2FinalMass.toFixed(2);
+                
+                btn.classList.add('hidden');
+                updateInstructions();
+                
+                // Force open notebook part 2 focus
+                document.getElementById('notebook-content').scrollTop = document.getElementById('part2-notebook').offsetTop;
+            }
+        }
+
+        function tareScale(id) {
+            document.getElementById(`scale-readout-${id}`).innerText = "0.00 g";
+            document.getElementById(`scale-readout-${id}`).classList.remove('highlight-change');
+        }
+
+        function resetLab() {
+            location.reload();
+        }
+
+        function printNotebook() {
+            window.print();
+        }
+
+        // Initialize
+        updateInstructions();
+        switchPart(1); // Ensure Part 1 is visible on load
+        
+        // Setup initial button for Part 2
+        const p2Btn = document.getElementById('p2-action-btn');
+        p2Btn.innerText = "Weigh Dry Wool";
+        p2Btn.onclick = weighPart2;
+        p2Btn.classList.remove('hidden');
+        
+    </script>
+</body>
+</html>
